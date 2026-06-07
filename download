@@ -1,0 +1,53 @@
+# ============================================================
+# Project Sentinel — Environment Configuration
+# Copy to .env and fill in values
+# ============================================================
+
+# --- Application ---
+APP_NAME="Project Sentinel"
+APP_ENV=development
+DEBUG=true
+SECRET_KEY=change-me-generate-with-openssl-rand-hex-32
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+REFRESH_TOKEN_EXPIRE_DAYS=7
+
+# --- Database ---
+POSTGRES_USER=sentinel
+POSTGRES_PASSWORD=sentinel_pass
+POSTGRES_DB=sentinel_db
+POSTGRES_HOST=postgres
+POSTGRES_PORT=5432
+DATABASE_URL=postgresql+asyncpg://sentinel:sentinel_pass@postgres:5432/sentinel_db
+DATABASE_URL_SYNC=postgresql://sentinel:sentinel_pass@postgres:5432/sentinel_db
+
+# --- Redis ---
+REDIS_URL=redis://redis:6379/0
+CELERY_BROKER_URL=redis://redis:6379/1
+CELERY_RESULT_BACKEND=redis://redis:6379/2
+
+# --- Groq AI ---
+GROQ_API_KEY=
+GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+GROQ_MOCK=false
+GROQ_TIMEOUT=30
+
+# --- Email (SMTP) ---
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_FROM=noreply@sentinel.local
+SMTP_TLS=true
+
+# --- CORS ---
+ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
+
+# --- Rate Limiting ---
+RATE_LIMIT_PER_MINUTE=60
+
+# --- Initial Admin ---
+ADMIN_EMAIL=admin@sentinel.local
+ADMIN_PASSWORD=Sentinel@2024!
+ADMIN_NAME=System Administrator

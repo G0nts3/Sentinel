@@ -1,0 +1,178 @@
+"""
+Seed the database with initial admin user and sample data.
+Run: python -m app.utils.seed
+"""
+import asyncio
+import random
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.session import async_session_factory
+from app.core.security import get_password_hash
+from app.core.config import settings
+from app.models.user import User, UserRole
+from app.models.event import LogEvent, EventSeverity
+from app.models.security import (
+    Alert, AlertSeverity, AlertStatus,
+    Incident, IncidentSeverity, IncidentStatus,
+    Detection, DetectionSeverity,
+)
+
+SAMPLE_IPS = [
+    ("185.220.101.1", "RU", 55.75, 37.61),
+    ("45.142.212.100", "NL", 52.37, 4.90),
+    ("194.165.16.78", "IR", 35.69, 51.39),
+    ("10.0.0.100", "US", 37.77, -122.41),
+    ("192.168.1.50", "US", 40.71, -74.00),
+    ("8.8.8.8", "US", 37.77, -122.41),
+    ("103.21.244.15", "CN", 39.90, 116.40),
+    ("89.248.167.131", "NL", 52.37, 4.90),
+]
+
+EVENT_TYPES = [
+    "authentication_failure",
+    "authentication_success",
+    "network_connection",
+    "firewall_block",
+    "process_creation",
+    "file_access",
+    "dns_query",
+    "malware_detection",
+]
+
+USERNAMES = ["admin", "jsmith", "mjones", "svc_account", "root", "deploy_bot", "analyst1"]
+
+ALERT_TEMPLATES = [
+    ("Brute Force Login Attack", "Multiple failed login attempts detected", AlertSeverity.HIGH),
+    ("Suspicious PowerShell Execution", "Encoded PowerShell command detected on workstation", AlertSeverity.CRITICAL),
+    ("Port Scan from External IP", "Large-scale port scan from known malicious IP", AlertSeverity.MEDIUM),
+    ("Malware Hash Detected", "Known malware signature found in file system", AlertSeverity.CRITICAL),
+    ("Lateral Movement Detected", "PsExec usage detected across internal network", AlertSeverity.HIGH),
+    ("Data Exfiltration Attempt", "Unusual outbound data volume detected", AlertSeverity.CRITICAL),
+    ("Impossible Travel Alert", "Login from two distant locations within 30 minutes", AlertSeverity.HIGH),
+    ("Privilege Escalation Attempt", "User attempting to gain elevated privileges", AlertSeverity.HIGH),
+]
+
+INCIDENT_TEMPLATES = [
+    ("APT Campaign — Financial Sector Targeting", IncidentSeverity.CRITICAL),
+    ("Ransomware Infection — Endpoint Cluster 3", IncidentSeverity.CRITICAL),
+    ("Insider Threat Investigation", IncidentSeverity.HIGH),
+    ("Phishing Campaign Response", IncidentSeverity.HIGH),
+    ("Supply Chain Compromise Assessment", IncidentSeverity.MEDIUM),
+]
+
+
+async def seed():
+    async with async_session_factory() as db:
+        # Admin user
+        from sqlalchemy import select
+        existing = await db.execute(select(User).where(User.email == settings.ADMIN_EMAIL))
+        if not existing.scalar_one_or_none():
+            admin = User(
+                email=settings.ADMIN_EMAIL,
+                username="admin",
+                full_name=settings.ADMIN_NAME,
+                hashed_password=get_password_hash(settings.ADMIN_PASSWORD),
+                role=UserRole.ADMIN,
+                is_verified=True,
+            )
+            db.add(admin)
+
+        # Analyst user
+        analyst = User(
+            email="analyst@sentinel.local",
+            username="analyst1",
+            full_name="Alice Analyst",
+            hashed_password=get_password_hash("Analyst@2024!"),
+            role=UserRole.ANALYST,
+            is_verified=True,
+        )
+        db.add(analyst)
+
+        # Viewer user
+        viewer = User(
+            email="viewer@sentinel.local",
+            username="viewer1",
+            full_name="Bob Viewer",
+            hashed_password=get_password_hash("Viewer@2024!"),
+            role=UserRole.VIEWER,
+            is_verified=True,
+        )
+        db.add(viewer)
+        await db.flush()
+
+        # Sample events (last 7 days)
+        now = datetime.now(timezone.utc)
+        for i in range(200):
+            offset_hours = random.randint(0, 168)  # 7 days
+            ts = now - timedelta(hours=offset_hours)
+            ip_data = random.choice(SAMPLE_IPS)
+            severity = random.choices(
+                list(EventSeverity),
+                weights=[30, 20, 25, 15, 10],
+            )[0]
+
+            event = LogEvent(
+                timestamp=ts,
+                source_ip=ip_data[0],
+                destination_ip=f"10.0.{random.randint(0,255)}.{random.randint(1,254)}",
+                source_port=random.randint(1024, 65535),
+                destination_port=random.choice([22, 80, 443, 3389, 445, 8080]),
+                username=random.choice(USERNAMES),
+                event_type=random.choice(EVENT_TYPES),
+                severity=severity,
+                message=f"Security event from {ip_data[0]}: {random.choice(EVENT_TYPES)} at {ts.isoformat()}",
+                country_code=ip_data[1],
+                latitude=ip_data[2] + random.uniform(-1, 1),
+                longitude=ip_data[3] + random.uniform(-1, 1),
+                risk_score=random.uniform(5, 90),
+            )
+            db.add(event)
+
+        await db.flush()
+
+        # Sample alerts
+        for title, desc, sev in ALERT_TEMPLATES:
+            status = random.choice(list(AlertStatus))
+            alert = Alert(
+                title=title,
+                description=desc,
+                severity=sev,
+                status=status,
+                rule_name=title.lower().replace(" ", "_"),
+                source_ip=random.choice(SAMPLE_IPS)[0],
+                risk_score=random.uniform(50, 95),
+            )
+            db.add(alert)
+
+        await db.flush()
+
+        # Sample incidents
+        for title, sev in INCIDENT_TEMPLATES:
+            status = random.choice(list(IncidentStatus))
+            incident = Incident(
+                title=title,
+                description=f"Automated incident created from detection: {title}",
+                status=status,
+                severity=sev,
+                timeline=[
+                    {
+                        "timestamp": (now - timedelta(hours=random.randint(1, 48))).isoformat(),
+                        "action": "created",
+                        "user_id": 1,
+                        "details": "Incident auto-created",
+                    }
+                ],
+            )
+            db.add(incident)
+
+        await db.commit()
+        print("✅ Database seeded successfully")
+        print(f"   Admin: {settings.ADMIN_EMAIL} / {settings.ADMIN_PASSWORD}")
+        print("   Analyst: analyst@sentinel.local / Analyst@2024!")
+        print("   Viewer: viewer@sentinel.local / Viewer@2024!")
+
+
+if __name__ == "__main__":
+    asyncio.run(seed())
